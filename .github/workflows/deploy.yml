@@ -1,5 +1,4 @@
 # GitHub Pages deployment workflow
-# Builds the original project and applies hosting-safe routing fixes.
 name: Build and deploy Smart Luggage ID
 
 on:
@@ -7,6 +6,7 @@ on:
     branches: [main]
     paths:
       - "Smart-Luggage-ID-updated.zip"
+      - "scripts/patch_smart_luggage.py"
       - ".github/workflows/deploy.yml"
   workflow_dispatch:
 
@@ -36,40 +36,14 @@ jobs:
         with:
           node-version: 24
 
-      - name: Extract project
+      - name: Extract original project
         run: |
           mkdir -p "$RUNNER_TEMP/smart-luggage"
           unzip -q Smart-Luggage-ID-updated.zip -d "$RUNNER_TEMP/smart-luggage"
 
-      - name: Fix finder URL, navigation and WhatsApp fallback
-        working-directory: ${{ runner.temp }}/smart-luggage/Smart-Luggage-ID
+      - name: Build the complete home, tag and finder experience
         run: |
-          python - <<'PY'
-          from pathlib import Path
-          p = Path("artifacts/smart-luggage-id/src/App.tsx")
-          s = p.read_text()
-
-          old_url = "`${location.origin}/find#${encodeProfile(data)}`"
-          new_url = "`${location.origin}${import.meta.env.BASE_URL}find#${encodeProfile(data)}`"
-          if old_url in s:
-              s = s.replace(old_url, new_url, 1)
-          elif new_url not in s:
-              raise SystemExit("Could not identify the finder URL expression; stopping safely.")
-
-          s = s.replace('href="/"', 'href={import.meta.env.BASE_URL}')
-          s = s.replace('href="/find"', 'href={`${import.meta.env.BASE_URL}find`}')
-
-          old_action = '{profile.whatsapp&&<a className="contact-action" href={`https://wa.me/${profile.whatsapp.replace(/[^\\d]/g,\'\')}`}'
-          new_action = '{(profile.whatsapp||profile.phone)&&<a className="contact-action" href={`https://wa.me/${(profile.whatsapp||profile.phone).replace(/[^\\d]/g,\'\')}`}'
-          if old_action in s:
-              s = s.replace(old_action, new_action, 1)
-          elif '(profile.whatsapp||profile.phone)&&<a className="contact-action"' not in s:
-              raise SystemExit("Could not identify the WhatsApp action; stopping safely.")
-
-          if 'href="/"' in s or 'href="/find"' in s:
-              raise SystemExit("A root-relative navigation link remains; stopping safely.")
-          p.write_text(s)
-          PY
+          python "$GITHUB_WORKSPACE/scripts/patch_smart_luggage.py" "$RUNNER_TEMP/smart-luggage/Smart-Luggage-ID"
 
       - name: Install dependencies
         working-directory: ${{ runner.temp }}/smart-luggage/Smart-Luggage-ID
@@ -83,11 +57,13 @@ jobs:
           NODE_ENV: production
         run: pnpm --filter @workspace/smart-luggage-id run build
 
-      - name: Add static finder route for GitHub Pages
+      - name: Add static routes for direct page links
         working-directory: ${{ runner.temp }}/smart-luggage/Smart-Luggage-ID
         run: |
-          mkdir -p artifacts/smart-luggage-id/dist/public/find
-          cp artifacts/smart-luggage-id/dist/public/index.html artifacts/smart-luggage-id/dist/public/find/index.html
+          for page in find tag; do
+            mkdir -p "artifacts/smart-luggage-id/dist/public/$page"
+            cp artifacts/smart-luggage-id/dist/public/index.html "artifacts/smart-luggage-id/dist/public/$page/index.html"
+          done
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
