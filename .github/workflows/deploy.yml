@@ -7,6 +7,7 @@ on:
     paths:
       - "Smart-Luggage-ID-updated.zip"
       - "scripts/patch_smart_luggage.py"
+      - "demo/index.html"
       - ".github/workflows/deploy.yml"
   workflow_dispatch:
 
@@ -57,13 +58,15 @@ jobs:
           NODE_ENV: production
         run: pnpm --filter @workspace/smart-luggage-id run build
 
-      - name: Add static routes for direct page links
+      - name: Add static routes and live demo
         working-directory: ${{ runner.temp }}/smart-luggage/Smart-Luggage-ID
         run: |
           for page in find tag; do
             mkdir -p "artifacts/smart-luggage-id/dist/public/$page"
             cp artifacts/smart-luggage-id/dist/public/index.html "artifacts/smart-luggage-id/dist/public/$page/index.html"
           done
+          mkdir -p "artifacts/smart-luggage-id/dist/public/demo"
+          cp "$GITHUB_WORKSPACE/demo/index.html" "artifacts/smart-luggage-id/dist/public/demo/index.html"
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
