@@ -41,18 +41,26 @@ jobs:
           mkdir -p "$RUNNER_TEMP/smart-luggage"
           unzip -q Smart-Luggage-ID-updated.zip -d "$RUNNER_TEMP/smart-luggage"
 
-      - name: Prepare GitHub Pages finder URL
+      - name: Fix finder URL and WhatsApp fallback
         working-directory: ${{ runner.temp }}/smart-luggage/Smart-Luggage-ID
         run: |
           python - <<'PY'
           from pathlib import Path
           p = Path("artifacts/smart-luggage-id/src/App.tsx")
           s = p.read_text()
-          old = "`${location.origin}/find#${encodeProfile(data)}`"
-          new = "`${location.origin}${import.meta.env.BASE_URL}find#${encodeProfile(data)}`"
-          if old not in s:
-              raise SystemExit("Could not find the expected finder URL expression; stopping safely.")
-          p.write_text(s.replace(old, new, 1))
+          old_url = "`${location.origin}/find#${encodeProfile(data)}`"
+          new_url = "`${location.origin}${import.meta.env.BASE_URL}find#${encodeProfile(data)}`"
+          if old_url in s:
+              s = s.replace(old_url, new_url, 1)
+          elif new_url not in s:
+              raise SystemExit("Could not identify the finder URL expression; stopping safely.")
+          old_action = '{profile.whatsapp&&<a className="contact-action" href={`https://wa.me/${profile.whatsapp.replace(/[^\\d]/g,\'\')}`}'
+          new_action = '{(profile.whatsapp||profile.phone)&&<a className="contact-action" href={`https://wa.me/${(profile.whatsapp||profile.phone).replace(/[^\\d]/g,\'\')}`}'
+          if old_action in s:
+              s = s.replace(old_action, new_action, 1)
+          elif '(profile.whatsapp||profile.phone)&&<a className="contact-action"' not in s:
+              raise SystemExit("Could not identify the WhatsApp action; stopping safely.")
+          p.write_text(s)
           PY
 
       - name: Install dependencies
@@ -66,6 +74,12 @@ jobs:
           BASE_PATH: "/smart-Luggage-ID/"
           NODE_ENV: production
         run: pnpm --filter @workspace/smart-luggage-id run build
+
+      - name: Add static finder route for GitHub Pages
+        working-directory: ${{ runner.temp }}/smart-luggage/Smart-Luggage-ID
+        run: |
+          mkdir -p artifacts/smart-luggage-id/dist/public/find
+          cp artifacts/smart-luggage-id/dist/public/index.html artifacts/smart-luggage-id/dist/public/find/index.html
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
