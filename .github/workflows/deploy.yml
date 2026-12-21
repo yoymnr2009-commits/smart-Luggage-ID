@@ -1,3 +1,5 @@
+# GitHub Pages deployment workflow
+# Uses the project's own Vite build; do not select the Jekyll or Static HTML starter templates.
 name: Build and deploy Smart Luggage ID
 
 on:
